@@ -64,15 +64,14 @@ const FlyerCard = ({ formData, selectedCard, flyerRef }) => {
     .filter(Boolean)
     .join(" – ");
 
-  const locationStr = [formData.address, formData.city].filter(Boolean).join(", ");
+  const locationStr = formData.address || "";
 
   const hasAnyData =
     !!formData.eventTitle ||
     !!formData.eventDate ||
     !!formData.startTime ||
     !!formData.endTime ||
-    !!formData.address ||
-    !!formData.city;
+    !!formData.address;
 
   const titleIsLong = formData.eventTitle && formData.eventTitle.length > 30;
 
@@ -202,7 +201,6 @@ const CreateFlyer = () => {
       startTime: null,
       endTime: null,
       address: "",
-      city: "",
       additionalInfo: "",
     },
     validationSchema: createFlyerSchema,
@@ -462,21 +460,6 @@ const CreateFlyer = () => {
                       <p className="text-red-600 text-[12px] ">{errors.address}</p>
                     )}
                   </div>
-                  <InputField
-                    label="City (Optional)"
-                    text="city"
-                    placeholder="Enter city"
-                    type="text"
-                    id="event_city"
-                    name="city"
-                    autoComplete="off"
-                    maxLength={50}
-                    value={values.city}
-                    onChange={handleChange}
-                    onBlur={handleBlur}
-                    error={errors.city}
-                    touched={touched.city}
-                  />
                 </div>
               </div>
 
