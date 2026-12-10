@@ -433,7 +433,7 @@ const EditGuestModal = ({ onClose, guestData }) => {
             {/* Nickname & Website */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <InputField
-                label="Nickname *"
+                label="Nickname"
                 placeholder="e.g. Av"
                 id="nickname"
                 name="nickname"
@@ -445,7 +445,7 @@ const EditGuestModal = ({ onClose, guestData }) => {
                 maxLength={50}
               />
               <InputField
-                label="Website *"
+                label="Website"
                 placeholder="e.g. https://example.com"
                 id="website"
                 name="website"
@@ -461,7 +461,7 @@ const EditGuestModal = ({ onClose, guestData }) => {
             {/* Company & Title */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <InputField
-                label="Company *"
+                label="Company"
                 placeholder="e.g. Acme Inc."
                 id="company"
                 name="company"
@@ -473,7 +473,7 @@ const EditGuestModal = ({ onClose, guestData }) => {
                 maxLength={60}
               />
               <InputField
-                label="Title *"
+                label="Title"
                 placeholder="e.g. Product Manager"
                 id="title"
                 name="title"
