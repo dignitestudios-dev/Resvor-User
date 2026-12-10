@@ -61,13 +61,10 @@ export const guestbookSchema = Yup.object({
       /^(?!.*\.\.)(?!.*\.$)[A-Za-z0-9][A-Za-z0-9._+-]*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/,
       "Invalid email format."
     ),
-  company: Yup.string().required("Company is required.").trim(),
-  title: Yup.string().required("Title is required.").trim(),
-  website: Yup.string()
-    .required("Website is required.")
-    .matches(urlRegex, "Please enter a valid URL.")
-    .trim(),
-  nickname: Yup.string().required("Nickname is required.").trim(),
+  company: Yup.string().trim(),
+  title: Yup.string().trim(),
+  website: optionalUrl(100, "Website"),
+  nickname: Yup.string().trim(),
   address: Yup.object({
     street: Yup.string()
       .max(120, "Street cannot exceed 120 characters.")
@@ -139,13 +136,10 @@ export const editGuestbookSchema = Yup.object({
       /^(?!.*\.\.)(?!.*\.$)[A-Za-z0-9][A-Za-z0-9._+-]*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/,
       "Invalid email format."
     ),
-  company: Yup.string().required("Company is required.").trim(),
-  title: Yup.string().required("Title is required.").trim(),
-  website: Yup.string()
-    .required("Website is required.")
-    .matches(urlRegex, "Please enter a valid URL.")
-    .trim(),
-  nickname: Yup.string().required("Nickname is required.").trim(),
+  company: Yup.string().trim(),
+  title: Yup.string().trim(),
+  website: optionalUrl(100, "Website"),
+  nickname: Yup.string().trim(),
   address: Yup.object({
     street: Yup.string()
       .max(120, "Street cannot exceed 120 characters.")
