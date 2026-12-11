@@ -305,7 +305,7 @@ const Flyers = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setIsAddCustomFlyerOpen(true)}
+                  onClick={() => navigate("/app/create-flyer")}
                   className="bg-gradient-to-l from-[#012C57] to-[#061523] text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:opacity-90 transition flex items-center gap-2 cursor-pointer shadow-md shrink-0"
                 >
                   <FiPlus className="text-lg" />
@@ -317,7 +317,7 @@ const Flyers = () => {
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 pt-6 gap-5">
                 {/* Custom Flyer Upload Tile */}
                 <div
-                  onClick={() => setIsAddCustomFlyerOpen(true)}
+                  onClick={() => navigate("/app/create-flyer")}
                   className="space-y-2 cursor-pointer group"
                 >
                   <div className="border-2 border-dashed border-[#012C57]/30 hover:border-[#012C57] bg-blue-50/20 hover:bg-blue-50/60 rounded-[10px] h-[273px] flex flex-col items-center justify-center text-center p-4 transition">

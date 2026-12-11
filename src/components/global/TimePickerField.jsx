@@ -24,9 +24,7 @@ const TimePickerField = ({
 }) => {
   return (
     <div className="relative w-full">
-      <label className="text-[14px] text-[#181818] font-[500] block">
-        {text}
-      </label>
+      {text && <label className="text-[14px] text-[#181818] font-[500] block">{text}</label>}
 
       {/* Display Field */}
       <div
