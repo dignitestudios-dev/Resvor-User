@@ -10,6 +10,9 @@ import Pagination from "../../components/global/Pagination";
 import { useGuestBook } from "../../hooks/queries/useQueries";
 import { useTableQuery } from "../../hooks/useTableQuery";
 import { useQueryClient } from "@tanstack/react-query";
+import { FiDownload } from "react-icons/fi";
+import axios from "../../axios";
+import { ErrorToast } from "../../components/global/Toaster";
 
 const GuestBook = () => {
   const navigate = useNavigate();
@@ -18,6 +21,7 @@ const GuestBook = () => {
   const [addGuest, setAddGuest] = useState(false);
   const [editGuest, setEditGuest] = useState(null);
   const [guestToDelete, setGuestToDelete] = useState(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   const { query, setPage, setSearch } = useTableQuery({
     defaultValues: {
@@ -136,6 +140,38 @@ const GuestBook = () => {
     });
   };
 
+  const handleExport = async () => {
+    setIsExporting(true);
+    try {
+      const response = await axios.get("/guestbook/export", { responseType: "blob" });
+      const blob = response.data instanceof Blob
+        ? response.data
+        : new Blob([response.data], { type: "text/csv;charset=utf-8" });
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = "guestbook.csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 1000);
+    } catch (error) {
+      let message = "Unable to export the guestbook. Please try again.";
+      const responseData = error?.response?.data;
+      if (responseData instanceof Blob) {
+        try {
+          const parsed = JSON.parse(await responseData.text());
+          message = parsed.message || message;
+        } catch { /* Keep the fallback message for non-JSON error responses. */ }
+      } else {
+        message = responseData?.message || message;
+      }
+      ErrorToast(message);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <>
       <div className="flex items-center pt-[16px] pb-[18em] homeSectionImage">
@@ -149,16 +185,25 @@ const GuestBook = () => {
             </h2>
           </div>
 
-          <div className="w-[140px]">
+          <div className="flex w-auto gap-2">
             <button
               type="button"
-              onClick={() => setAddGuest(true)}
-              className="w-full py-3 bg-[#F4F4FF] text-black text-sm font-[700] rounded-[12px] hover:opacity-90 transition"
+              onClick={handleExport}
+              disabled={isExporting}
+              className="flex items-center justify-center gap-2 rounded-[12px] bg-[#010067] px-4 py-3 text-sm font-bold text-white transition hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
             >
-              <div className="flex justify-center items-center">
-                <span className="mr-1">Add New</span>
-              </div>
+              <FiDownload />
+              {isExporting ? "Exporting…" : "Export CSV"}
             </button>
+            <div className="w-[140px]">
+              <button
+                type="button"
+                onClick={() => setAddGuest(true)}
+                className="w-full rounded-[12px] bg-[#F4F4FF] py-3 text-sm font-[700] text-black transition hover:opacity-90"
+              >
+                <span className="mr-1">Add New</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
