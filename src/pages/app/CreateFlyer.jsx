@@ -23,6 +23,7 @@ const formatTime = (time) => {
   if (typeof time === "string") return time;
   return new Date(time).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 };
+const emptyFlyerDetails = () => ({ eventTitle: "", eventType: [], eventDate: null, startTime: null, endTime: null, address: "", additionalInfo: "" });
 
 function FlyerCard({ formData, image, flyerRef }) {
   const time = [formatTime(formData.startTime), formatTime(formData.endTime)].filter(Boolean).join(" – ");
@@ -48,7 +49,7 @@ const CreateFlyer = () => {
   const uploadRef = useRef(null);
   const { mutate: createCampaign, isPending: isSendingCampaign } = useCreateCampaign();
   const initial = flyerId ? flyerData.find((item) => String(item.id) === String(flyerId)) : null;
-  const [flyers, setFlyers] = useState(() => [{ id: `${Date.now()}`, title: initial?.name || "Custom Flyer 1", image: initial?.image || null, file: null }]);
+  const [flyers, setFlyers] = useState(() => [{ id: `${Date.now()}`, title: initial?.name || "Custom Flyer 1", image: initial?.image || null, file: null, details: emptyFlyerDetails() }]);
   const [activeFlyerId, setActiveFlyerId] = useState(flyers[0].id);
   const [sendProceed, setSendProceed] = useState(false);
   const [sendInvitationModal, setSendInvitationModal] = useState(false);
@@ -60,11 +61,15 @@ const CreateFlyer = () => {
   const activeFlyer = useMemo(() => flyers.find((item) => item.id === activeFlyerId) || flyers[0], [flyers, activeFlyerId]);
   const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1); tomorrow.setHours(0, 0, 0, 0);
 
-  const { values, handleBlur, handleChange, handleSubmit, setFieldValue, setFieldTouched, errors, touched } = useFormik({
-    initialValues: { eventTitle: "", eventType: [], eventDate: null, startTime: null, endTime: null, address: "", additionalInfo: "" },
+  const { handleBlur, handleSubmit, setFieldTouched, errors, touched, validateForm } = useFormik({
+    initialValues: emptyFlyerDetails(),
     validationSchema: createFlyerSchema,
     onSubmit: () => handleSend(),
+    enableReinitialize: true,
   });
+  const values = activeFlyer?.details || emptyFlyerDetails();
+  const setFieldValue = (field, value) => updateActiveFlyer({ details: { ...values, [field]: value } });
+  const handleChange = (event) => setFieldValue(event.target.name, event.target.value);
 
   const updateActiveFlyer = (patch) => setFlyers((prev) => prev.map((item) => item.id === activeFlyerId ? { ...item, ...patch } : item));
   const handleUpload = (file) => {
@@ -76,7 +81,7 @@ const CreateFlyer = () => {
   };
   const addFlyer = () => {
     if (flyers.length >= 3) return;
-    const next = { id: `${Date.now()}-${Math.random()}`, title: `Custom Flyer ${flyers.length + 1}`, image: null, file: null };
+    const next = { id: `${Date.now()}-${Math.random()}`, title: `Custom Flyer ${flyers.length + 1}`, image: null, file: null, details: emptyFlyerDetails() };
     setFlyers((prev) => [...prev, next]); setActiveFlyerId(next.id);
   };
   const removeFlyer = (id) => {
@@ -86,6 +91,8 @@ const CreateFlyer = () => {
     if (activeFlyerId === id) setActiveFlyerId(next[0].id);
   };
   const handleSend = async () => {
+    const validationErrors = await validateForm(values);
+    if (Object.keys(validationErrors).length) return;
     if (!flyerRef.current) { setSendProceed(true); return; }
     try {
       setIsGenerating(true);
@@ -97,7 +104,7 @@ const CreateFlyer = () => {
     const payload = new FormData(); payload.append("channel", "email");
     recipients.forEach((recipient, index) => payload.append(`recipients[${index}]`, recipient));
     flyers.forEach((flyer, index) => {
-      payload.append(`additionalInfo[${index}]`, values.additionalInfo || "");
+      payload.append(`additionalInfo[${index}]`, flyer.details?.additionalInfo || "");
       const file = flyer.file || (flyer.generatedBlob && new File([flyer.generatedBlob], `${flyer.title || "event-flyer"}.png`, { type: "image/png" }));
       if (file) payload.append(`images[${index}]`, file);
     });
