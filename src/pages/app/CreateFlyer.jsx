@@ -1,3 +1,4 @@
+/* eslint-disable react/prop-types */
 import { useMemo, useRef, useState } from "react";
 import { FiPlus, FiUpload, FiX } from "react-icons/fi";
 import { useNavigate, useParams } from "react-router";
@@ -46,6 +47,8 @@ const CreateFlyer = () => {
   const navigate = useNavigate();
   const { flyerId } = useParams();
   const flyerRef = useRef(null);
+  const flyerCardRefs = useRef({});
+  const generatedBlobsRef = useRef({});
   const uploadRef = useRef(null);
   const { mutate: createCampaign, isPending: isSendingCampaign } = useCreateCampaign();
   const initial = flyerId ? flyerData.find((item) => String(item.id) === String(flyerId)) : null;
@@ -64,9 +67,9 @@ const CreateFlyer = () => {
   const formik = useFormik({
     initialValues: activeFlyer?.details || emptyFlyerDetails(),
     validationSchema: createFlyerSchema,
-    onSubmit: () => handleSend(),
+    onSubmit: () => handleSaveAndSend(),
   });
-  const { handleBlur, handleSubmit, setFieldTouched, errors, touched, validateForm } = formik;
+  const { handleBlur, setFieldTouched, errors, touched, validateForm } = formik;
   const values = activeFlyer?.details || emptyFlyerDetails();
   const setFieldValue = (field, value) => {
     formik.setFieldValue(field, value, true);
@@ -101,27 +104,115 @@ const CreateFlyer = () => {
       formik.resetForm({ values: next[0].details || emptyFlyerDetails() });
     }
   };
-  const handleSend = async () => {
-    const validationErrors = await validateForm(values);
-    if (Object.keys(validationErrors).length) return;
-    if (!flyerRef.current) { setSendProceed(true); return; }
-    try {
-      setIsGenerating(true);
-      const canvas = await html2canvas(flyerRef.current, { scale: 2, useCORS: true, allowTaint: true, backgroundColor: null, logging: false });
-      canvas.toBlob((blob) => { if (blob) updateActiveFlyer({ generatedBlob: blob }); setIsGenerating(false); setSendProceed(true); }, "image/png", 1);
-    } catch (error) { console.error("Flyer export failed:", error); setIsGenerating(false); setSendProceed(true); }
+  const markAllTouched = () => {
+    const allFields = Object.keys(emptyFlyerDetails());
+    allFields.forEach((field) => setFieldTouched(field, true, false));
   };
+
+  const validateAllFlyers = async () => {
+    for (let index = 0; index < flyers.length; index += 1) {
+      const flyer = flyers[index];
+      const details = flyer.details || emptyFlyerDetails();
+      try {
+        await createFlyerSchema.validate(details, { abortEarly: false });
+      } catch {
+        if (flyer.id !== activeFlyerId) {
+          setActiveFlyerId(flyer.id);
+          await formik.resetForm({ values: details });
+        }
+        setTimeout(() => {
+          markAllTouched();
+          validateForm(details);
+        }, 0);
+        ErrorToast(`Please complete all required fields for Flyer ${index + 1}.`);
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const captureFlyerBlob = async (node) => {
+    if (!node) return null;
+    try {
+      const canvas = await html2canvas(node, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: null,
+        logging: false,
+      });
+      return await new Promise((resolve) => {
+        canvas.toBlob((blob) => resolve(blob || null), "image/png", 1);
+      });
+    } catch (error) {
+      console.error("Flyer export failed:", error);
+      return null;
+    }
+  };
+
+  const handleSaveAndSend = async () => {
+    markAllTouched();
+    const allValid = await validateAllFlyers();
+    if (!allValid) return;
+
+    setIsGenerating(true);
+    try {
+      const blobs = await Promise.all(
+        flyers.map((flyer) => {
+          const node =
+            flyer.id === activeFlyerId && flyerRef.current
+              ? flyerRef.current
+              : flyerCardRefs.current[flyer.id];
+          return captureFlyerBlob(node);
+        })
+      );
+
+      const blobMap = {};
+      flyers.forEach((flyer, index) => {
+        if (blobs[index]) blobMap[flyer.id] = blobs[index];
+      });
+      generatedBlobsRef.current = blobMap;
+      setFlyers((prev) =>
+        prev.map((flyer) => ({
+          ...flyer,
+          generatedBlob: blobMap[flyer.id] || flyer.generatedBlob || null,
+        }))
+      );
+    } finally {
+      setIsGenerating(false);
+      setSendProceed(true);
+    }
+  };
+
   const handleSubmitCampaign = (recipients) => {
-    const payload = new FormData(); payload.append("channel", "email");
-    recipients.forEach((recipient, index) => payload.append(`recipients[${index}]`, recipient));
+    const payload = new FormData();
+    payload.append("channel", "email");
+    recipients.forEach((recipient, index) => {
+      payload.append(`recipients[${index}]`, recipient);
+    });
     flyers.forEach((flyer, index) => {
       payload.append(`additionalInfo[${index}]`, flyer.details?.additionalInfo || "");
-      const file = flyer.file || (flyer.generatedBlob && new File([flyer.generatedBlob], `${flyer.title || "event-flyer"}.png`, { type: "image/png" }));
+      const blob = generatedBlobsRef.current[flyer.id] || flyer.generatedBlob;
+      const generatedFile =
+        blob &&
+        new File([blob], `${flyer.title || `event-flyer-${index + 1}`}.png`, {
+          type: "image/png",
+        });
+      const file = generatedFile || flyer.file;
       if (file) payload.append(`images[${index}]`, file);
     });
     createCampaign(payload, {
-      onSuccess: () => { SuccessToast("Campaign sent successfully!"); setSendInvitationModal(false); setIsSuccess(true); },
-      onError: (error) => ErrorToast(error?.response?.data?.message || "Failed to send campaign. Please try again."),
+      onSuccess: () => {
+        SuccessToast("Campaign sent successfully!");
+        setIsFlayerFee(false);
+        setSendInvitationModal(false);
+        setIsSuccess(true);
+      },
+      onError: (error) =>
+        ErrorToast(
+          error?.response?.data?.message ||
+            "Failed to send campaign. Please try again."
+        ),
     });
   };
 
@@ -140,11 +231,16 @@ const CreateFlyer = () => {
         <button type="button" onClick={addFlyer} disabled={flyers.length >= 3} className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[#17176f] px-3 py-2 text-xs font-semibold text-[#17176f] hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-40"><FiPlus /> Add Flyer</button>
       </div>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {flyers.map((flyer, index) => <button type="button" key={flyer.id} onClick={() => selectFlyer(flyer)} className={`relative flex min-w-0 items-center gap-3 rounded-xl border bg-white p-2.5 pr-9 text-left transition ${activeFlyerId === flyer.id ? "border-[#17176f] ring-1 ring-[#17176f]" : "border-slate-200 hover:border-slate-400"}`}>
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-slate-400">{flyer.image ? <img src={flyer.image} alt="" className="h-full w-full object-cover" /> : <FiUpload />}</span>
-          <span className="min-w-0"><span className="flex items-center gap-2 text-[10px] font-bold uppercase text-slate-500">Flyer {index + 1}<span className="rounded bg-purple-50 px-1.5 py-0.5 normal-case text-purple-700">{flyer.file ? "Custom" : "Template"}</span></span><span className="mt-0.5 block truncate text-xs font-semibold">{flyer.title}</span><span className="text-[10px] text-slate-500">{flyer.image ? "Ready to edit" : "Details pending"}</span></span>
-          {flyers.length > 1 && <span role="button" aria-label={`Remove flyer ${index + 1}`} onClick={(event) => { event.stopPropagation(); removeFlyer(flyer.id); }} className="absolute right-2 top-2 rounded-full bg-slate-100 p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"><FiX size={12} /></span>}
-        </button>)}
+        {flyers.map((flyer, index) => {
+          const isReady = createFlyerSchema.isValidSync(flyer.details || emptyFlyerDetails());
+          return (
+            <button type="button" key={flyer.id} onClick={() => selectFlyer(flyer)} className={`relative flex min-w-0 items-center gap-3 rounded-xl border bg-white p-2.5 pr-9 text-left transition ${activeFlyerId === flyer.id ? "border-[#17176f] ring-1 ring-[#17176f]" : "border-slate-200 hover:border-slate-400"}`}>
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-slate-400">{flyer.image ? <img src={flyer.image} alt="" className="h-full w-full object-cover" /> : <FiUpload />}</span>
+              <span className="min-w-0"><span className="flex items-center gap-2 text-[10px] font-bold uppercase text-slate-500">Flyer {index + 1}<span className="rounded bg-purple-50 px-1.5 py-0.5 normal-case text-purple-700">{flyer.file ? "Custom" : "Template"}</span></span><span className="mt-0.5 block truncate text-xs font-semibold">{flyer.title}</span><span className={`text-[10px] ${isReady ? "text-emerald-600 font-medium" : "text-slate-500"}`}>{isReady ? "Ready to send" : "Details pending"}</span></span>
+              {flyers.length > 1 && <span role="button" aria-label={`Remove flyer ${index + 1}`} onClick={(event) => { event.stopPropagation(); removeFlyer(flyer.id); }} className="absolute right-2 top-2 rounded-full bg-slate-100 p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"><FiX size={12} /></span>}
+            </button>
+          );
+        })}
       </div>
     </section>
 
@@ -169,7 +265,24 @@ const CreateFlyer = () => {
       </aside>
     </div>
 
-    <footer className="mt-5 flex justify-end gap-3 border-t border-slate-100 pt-4"><button type="button" onClick={() => navigate(-1)} className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button><button type="button" onClick={handleSubmit} disabled={isGenerating || isSendingCampaign} className="rounded-xl bg-[#10105d] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#1a1a7a] disabled:opacity-50">{isGenerating || isSendingCampaign ? "Please wait…" : "Save & Send Invitation"}</button></footer>
+    <footer className="mt-5 flex justify-end gap-3 border-t border-slate-100 pt-4"><button type="button" onClick={() => navigate(-1)} className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button><button type="button" onClick={handleSaveAndSend} disabled={isGenerating || isSendingCampaign} className="rounded-xl bg-[#10105d] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#1a1a7a] disabled:opacity-50">{isGenerating || isSendingCampaign ? "Please wait…" : flyers.length > 1 ? `Save & Send All (${flyers.length} Flyers)` : "Save & Send Invitation"}</button></footer>
+
+    {/* Off-screen renders so html2canvas can capture all flyers in one submit */}
+    <div aria-hidden="true" className="pointer-events-none fixed -left-[9999px] top-0">
+      {flyers.map((flyer) =>
+        flyer.id === activeFlyerId ? null : (
+          <FlyerCard
+            key={flyer.id}
+            formData={flyer.details || emptyFlyerDetails()}
+            image={flyer.image}
+            flyerRef={(el) => {
+              if (el) flyerCardRefs.current[flyer.id] = el;
+              else delete flyerCardRefs.current[flyer.id];
+            }}
+          />
+        )
+      )}
+    </div>
 
     {sendProceed && <ProceedFlayerModal onClose={() => setSendProceed(false)} onClick={() => { setSendProceed(false); setSendInvitationModal(true); }} />}
     {sendInvitationModal && <SendInvitationModal onClose={() => setSendInvitationModal(false)} onProceed={(recipients) => { setPendingRecipients(recipients); setSendInvitationModal(false); setIsFlayerFee(true); }} />}
