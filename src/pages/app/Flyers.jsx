@@ -10,6 +10,7 @@ import Pagination from "../../components/global/Pagination";
 import { IoIosArrowForward } from "react-icons/io";
 import { FiPlus } from "react-icons/fi";
 import AddCustomFlyerModal from "../../components/flayer/AddCustomFlyerModal";
+import SelectChannelModal from "../../components/flayer/SelectChannelModal";
 import SendInvitationForm from "../../components/flayer/SendInvitationForm";
 import ConfirmPopup from "../../components/flayer/ConfirmPopup";
 
@@ -188,6 +189,8 @@ const Flyers = () => {
 
   // Custom flyer & campaign modals state
   const [isAddCustomFlyerOpen, setIsAddCustomFlyerOpen] = useState(false);
+  const [isChannelModalOpen, setIsChannelModalOpen] = useState(false);
+  const [selectedChannel, setSelectedChannel] = useState("email");
   const [isSendInvitationOpen, setIsSendInvitationOpen] = useState(false);
   const [isConfirmPopupOpen, setIsConfirmPopupOpen] = useState(false);
   const [customFlyerFile, setCustomFlyerFile] = useState(null);
@@ -198,11 +201,11 @@ const Flyers = () => {
     }
   }, [location.state, updateQuery]);
 
-  // Step 3: When flyer is picked, close upload modal and open send invitation form
+  // Step 3: When flyer is picked, close upload modal and ask email or sms channel
   const handleAddFlyerFile = (file) => {
     setCustomFlyerFile(file);
     setIsAddCustomFlyerOpen(false);
-    setIsSendInvitationOpen(true);
+    setIsChannelModalOpen(true);
   };
 
   // Step 6: On success, close form and show ConfirmPopup, invalidate query
@@ -381,9 +384,22 @@ const Flyers = () => {
         onAdd={handleAddFlyerFile}
       />
 
+      {/* Step 3.5: Ask Email or SMS before opening invitation form */}
+      <SelectChannelModal
+        isOpen={isChannelModalOpen}
+        defaultChannel={selectedChannel}
+        onClose={() => setIsChannelModalOpen(false)}
+        onSelect={(ch) => {
+          setSelectedChannel(ch);
+          setIsChannelModalOpen(false);
+          setIsSendInvitationOpen(true);
+        }}
+      />
+
       {/* Step 4 & 5: Send Invitation Form */}
       <SendInvitationForm
         isOpen={isSendInvitationOpen}
+        channel={selectedChannel}
         onClose={() => setIsSendInvitationOpen(false)}
         flyerFile={customFlyerFile}
         onSuccess={handleCampaignSuccess}

@@ -11,6 +11,7 @@ import RichTextEditor from "../../components/global/RichTextEditor";
 import { flyerData } from "../../static/MockData";
 import { createFlyerSchema } from "../../schema/app/appSchema";
 import ProceedFlayerModal from "../../components/flayer/ProceedFlayerModal";
+import SelectChannelModal from "../../components/flayer/SelectChannelModal";
 import SendInvitationModal from "../../components/flayer/SendInvitationModal";
 import FlayerFeeModal from "../../components/flayer/FlayerFeeModal";
 import AuthSuccessModal from "../../components/auth/AuthSuccessModal";
@@ -55,6 +56,8 @@ const CreateFlyer = () => {
   const [flyers, setFlyers] = useState(() => [{ id: `${Date.now()}`, title: initial?.name || "Custom Flyer 1", image: initial?.image || null, file: null, details: emptyFlyerDetails() }]);
   const [activeFlyerId, setActiveFlyerId] = useState(flyers[0].id);
   const [sendProceed, setSendProceed] = useState(false);
+  const [isChannelModalOpen, setIsChannelModalOpen] = useState(false);
+  const [selectedChannel, setSelectedChannel] = useState("email");
   const [sendInvitationModal, setSendInvitationModal] = useState(false);
   const [isFlayerFee, setIsFlayerFee] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -186,7 +189,7 @@ const CreateFlyer = () => {
 
   const handleSubmitCampaign = (recipients) => {
     const payload = new FormData();
-    payload.append("channel", "email");
+    payload.append("channel", selectedChannel);
     recipients.forEach((recipient, index) => {
       payload.append(`recipients[${index}]`, recipient);
     });
@@ -284,8 +287,9 @@ const CreateFlyer = () => {
       )}
     </div>
 
-    {sendProceed && <ProceedFlayerModal onClose={() => setSendProceed(false)} onClick={() => { setSendProceed(false); setSendInvitationModal(true); }} />}
-    {sendInvitationModal && <SendInvitationModal onClose={() => setSendInvitationModal(false)} onProceed={(recipients) => { setPendingRecipients(recipients); setSendInvitationModal(false); setIsFlayerFee(true); }} />}
+    {sendProceed && <ProceedFlayerModal onClose={() => setSendProceed(false)} onClick={() => { setSendProceed(false); setIsChannelModalOpen(true); }} />}
+    <SelectChannelModal isOpen={isChannelModalOpen} defaultChannel={selectedChannel} onClose={() => setIsChannelModalOpen(false)} onSelect={(ch) => { setSelectedChannel(ch); setIsChannelModalOpen(false); setSendInvitationModal(true); }} />
+    {sendInvitationModal && <SendInvitationModal channel={selectedChannel} onClose={() => setSendInvitationModal(false)} onProceed={(recipients) => { setPendingRecipients(recipients); setSendInvitationModal(false); setIsFlayerFee(true); }} />}
     {isFlayerFee && <FlayerFeeModal onClick={() => handleSubmitCampaign(pendingRecipients)} onClose={() => setIsFlayerFee(false)} isLoading={isSendingCampaign} />}
     {isSuccess && <AuthSuccessModal onClick={() => navigate("/app/flyers")} title="Invitation sent" description="your invitation sent to all guests" />}
   </main>;
