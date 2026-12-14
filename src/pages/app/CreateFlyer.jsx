@@ -61,17 +61,24 @@ const CreateFlyer = () => {
   const activeFlyer = useMemo(() => flyers.find((item) => item.id === activeFlyerId) || flyers[0], [flyers, activeFlyerId]);
   const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1); tomorrow.setHours(0, 0, 0, 0);
 
-  const { handleBlur, handleSubmit, setFieldTouched, errors, touched, validateForm } = useFormik({
-    initialValues: emptyFlyerDetails(),
+  const formik = useFormik({
+    initialValues: activeFlyer?.details || emptyFlyerDetails(),
     validationSchema: createFlyerSchema,
     onSubmit: () => handleSend(),
-    enableReinitialize: true,
   });
+  const { handleBlur, handleSubmit, setFieldTouched, errors, touched, validateForm } = formik;
   const values = activeFlyer?.details || emptyFlyerDetails();
-  const setFieldValue = (field, value) => updateActiveFlyer({ details: { ...values, [field]: value } });
+  const setFieldValue = (field, value) => {
+    formik.setFieldValue(field, value, true);
+    updateActiveFlyer({ details: { ...values, [field]: value } });
+  };
   const handleChange = (event) => setFieldValue(event.target.name, event.target.value);
 
   const updateActiveFlyer = (patch) => setFlyers((prev) => prev.map((item) => item.id === activeFlyerId ? { ...item, ...patch } : item));
+  const selectFlyer = (flyer) => {
+    setActiveFlyerId(flyer.id);
+    formik.resetForm({ values: flyer.details || emptyFlyerDetails() });
+  };
   const handleUpload = (file) => {
     if (!file) return;
     if (!/^image\/(jpeg|png)$/.test(file.type) || file.size > 10 * 1024 * 1024) {
@@ -83,12 +90,16 @@ const CreateFlyer = () => {
     if (flyers.length >= 3) return;
     const next = { id: `${Date.now()}-${Math.random()}`, title: `Custom Flyer ${flyers.length + 1}`, image: null, file: null, details: emptyFlyerDetails() };
     setFlyers((prev) => [...prev, next]); setActiveFlyerId(next.id);
+    formik.resetForm({ values: next.details });
   };
   const removeFlyer = (id) => {
     if (flyers.length === 1) return;
     const next = flyers.filter((item) => item.id !== id);
     setFlyers(next);
-    if (activeFlyerId === id) setActiveFlyerId(next[0].id);
+    if (activeFlyerId === id) {
+      setActiveFlyerId(next[0].id);
+      formik.resetForm({ values: next[0].details || emptyFlyerDetails() });
+    }
   };
   const handleSend = async () => {
     const validationErrors = await validateForm(values);
@@ -129,7 +140,7 @@ const CreateFlyer = () => {
         <button type="button" onClick={addFlyer} disabled={flyers.length >= 3} className="flex shrink-0 items-center gap-1.5 rounded-lg border border-[#17176f] px-3 py-2 text-xs font-semibold text-[#17176f] hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-40"><FiPlus /> Add Flyer</button>
       </div>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {flyers.map((flyer, index) => <button type="button" key={flyer.id} onClick={() => setActiveFlyerId(flyer.id)} className={`relative flex min-w-0 items-center gap-3 rounded-xl border bg-white p-2.5 pr-9 text-left transition ${activeFlyerId === flyer.id ? "border-[#17176f] ring-1 ring-[#17176f]" : "border-slate-200 hover:border-slate-400"}`}>
+        {flyers.map((flyer, index) => <button type="button" key={flyer.id} onClick={() => selectFlyer(flyer)} className={`relative flex min-w-0 items-center gap-3 rounded-xl border bg-white p-2.5 pr-9 text-left transition ${activeFlyerId === flyer.id ? "border-[#17176f] ring-1 ring-[#17176f]" : "border-slate-200 hover:border-slate-400"}`}>
           <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-slate-400">{flyer.image ? <img src={flyer.image} alt="" className="h-full w-full object-cover" /> : <FiUpload />}</span>
           <span className="min-w-0"><span className="flex items-center gap-2 text-[10px] font-bold uppercase text-slate-500">Flyer {index + 1}<span className="rounded bg-purple-50 px-1.5 py-0.5 normal-case text-purple-700">{flyer.file ? "Custom" : "Template"}</span></span><span className="mt-0.5 block truncate text-xs font-semibold">{flyer.title}</span><span className="text-[10px] text-slate-500">{flyer.image ? "Ready to edit" : "Details pending"}</span></span>
           {flyers.length > 1 && <span role="button" aria-label={`Remove flyer ${index + 1}`} onClick={(event) => { event.stopPropagation(); removeFlyer(flyer.id); }} className="absolute right-2 top-2 rounded-full bg-slate-100 p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"><FiX size={12} /></span>}
