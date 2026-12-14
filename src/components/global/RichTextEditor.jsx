@@ -1,6 +1,6 @@
 
 /* eslint-disable react/prop-types */
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
 import Quill from "quill";
 import "quill/dist/quill.snow.css";
 import { MdFormatBold, MdFormatItalic } from "react-icons/md";
@@ -18,11 +18,12 @@ import {
 } from "react-icons/md";
 import { MdLink } from "react-icons/md";
 
-const RichTextEditor = ({ onChange, value = "" }) => {
+const RichTextEditor = ({ onChange, value = "", maxLength = 500 }) => {
   const editorRef = useRef(null);
   const quillRef = useRef(null);
   const onChangeRef = useRef(onChange);
   const isUpdatingRef = useRef(false);
+  const [charCount, setCharCount] = useState(0);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -42,18 +43,26 @@ const RichTextEditor = ({ onChange, value = "" }) => {
 
     quillRef.current = quill;
 
-   quill.on("text-change", () => {
-  if (isUpdatingRef.current) return;
+    quill.on("text-change", () => {
+      if (isUpdatingRef.current) return;
 
-  const text = quill.getText().trim();
-  onChangeRef.current?.(text);
-});
+      const rawText = quill.getText().replace(/\n$/, "");
+      if (maxLength && rawText.length > maxLength) {
+        isUpdatingRef.current = true;
+        quill.deleteText(maxLength, rawText.length - maxLength);
+        isUpdatingRef.current = false;
+      }
+
+      const trimmed = quill.getText().trim();
+      setCharCount(trimmed.length);
+      onChangeRef.current?.(trimmed);
+    });
 
     return () => {
       quill.off("text-change");
       quillRef.current = null;
     };
-  }, []);
+  }, [maxLength]);
 
   // Sync external value without reinitializing Quill
   useEffect(() => {
@@ -68,6 +77,7 @@ const RichTextEditor = ({ onChange, value = "" }) => {
         quill.setText("");
         isUpdatingRef.current = false;
       }
+      setCharCount(0);
       return;
     }
 
@@ -81,10 +91,17 @@ const RichTextEditor = ({ onChange, value = "" }) => {
         quill.setContents(parsedValue);
         isUpdatingRef.current = false;
       }
+      setCharCount(quill.getText().trim().length);
     } catch {
-      // Ignore invalid external values
+      const currentText = quill.getText().trim();
+      if (currentText !== String(value)) {
+        isUpdatingRef.current = true;
+        quill.setText(String(value).slice(0, maxLength || undefined));
+        isUpdatingRef.current = false;
+      }
+      setCharCount(quill.getText().trim().length);
     }
-  }, [value]);
+  }, [value, maxLength]);
 
   const applyFormat = (format, formatValue = true) => {
     const quill = quillRef.current;
@@ -226,6 +243,24 @@ const RichTextEditor = ({ onChange, value = "" }) => {
           fontFamily: "system-ui, -apple-system, sans-serif",
         }}
       />
+      {maxLength > 0 && (
+        <div className="mt-1.5 flex items-center justify-between text-xs">
+          <span className="text-slate-400">
+            Description (max {maxLength} characters)
+          </span>
+          <span
+            className={`font-medium ${
+              charCount >= maxLength
+                ? "text-red-600"
+                : charCount >= maxLength * 0.85
+                  ? "text-amber-600"
+                  : "text-slate-500"
+            }`}
+          >
+            {charCount} / {maxLength}
+          </span>
+        </div>
+      )}
     </div>
   );
 };

@@ -5,19 +5,26 @@ import { FiPlus, FiSearch } from "react-icons/fi";
 import { useCampaignContacts } from "../../hooks/queries/useQueries";
 import { useCreateCampaign } from "../../hooks/mutations/OnboardingMutations";
 import { SuccessToast, ErrorToast } from "../global/Toaster";
+import {
+  sanitizeSmsPhoneInput,
+  validateSmsPhone,
+  SMS_PHONE_MAX_DIGITS,
+} from "../../lib/helpers";
 
 const STRICT_EMAIL_REGEX =
   /^(?!.*\.\.)(?!.*\.@)(?!.*@\.)[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+const MAX_NOTE_LENGTH = 500;
 
-const SendInvitationForm = ({ isOpen, onClose, flyerFile, onSuccess }) => {
+const SendInvitationForm = ({ isOpen, onClose, flyerFile, onSuccess, channel = "email" }) => {
+  const isSms = channel === "sms";
   const [emailInput, setEmailInput] = useState("");
   const [selectedRecipients, setSelectedRecipients] = useState([]);
   const [additionalInfo, setAdditionalInfo] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Fetch real contacts from GET /campaigns/contacts?channel=email&page=1&limit=10
+  // Fetch real contacts from GET /campaigns/contacts?channel=email|sms&page=1&limit=10
   const { data: contactsResponse, isLoading: isLoadingContacts } =
-    useCampaignContacts({ channel: "email", page: 1, limit: 10 });
+    useCampaignContacts({ channel, page: 1, limit: 10 });
 
   const contacts = useMemo(() => {
     return contactsResponse?.data || contactsResponse?.contacts || [];
@@ -40,27 +47,38 @@ const SendInvitationForm = ({ isOpen, onClose, flyerFile, onSuccess }) => {
     const trimmed = emailInput.trim();
     if (!trimmed) return;
 
-    if (/\s/.test(emailInput)) {
-      ErrorToast("Email cannot contain spaces.");
+    let normalized = trimmed;
+
+    if (isSms) {
+      const result = validateSmsPhone(trimmed);
+      if (!result.valid) {
+        ErrorToast(result.error);
+        return;
+      }
+      normalized = result.normalized;
+    } else {
+      if (/\s/.test(emailInput)) {
+        ErrorToast("Email cannot contain spaces.");
+        return;
+      }
+
+      if (/^[._%+-]/.test(trimmed)) {
+        ErrorToast("Email cannot start with a special character.");
+        return;
+      }
+
+      if (!STRICT_EMAIL_REGEX.test(trimmed)) {
+        ErrorToast("Invalid email format. Please enter a valid email address.");
+        return;
+      }
+    }
+
+    if (selectedRecipients.includes(normalized)) {
+      ErrorToast(isSms ? "Phone number is already added." : "Email is already added.");
       return;
     }
 
-    if (/^[._%+-]/.test(trimmed)) {
-      ErrorToast("Email cannot start with a special character.");
-      return;
-    }
-
-    if (!STRICT_EMAIL_REGEX.test(trimmed)) {
-      ErrorToast("Invalid email format. Please enter a valid email address.");
-      return;
-    }
-
-    if (selectedRecipients.includes(trimmed)) {
-      ErrorToast("Email is already added.");
-      return;
-    }
-
-    setSelectedRecipients((prev) => [...prev, trimmed]);
+    setSelectedRecipients((prev) => [...prev, normalized]);
     setEmailInput("");
   };
 
@@ -85,11 +103,13 @@ const SendInvitationForm = ({ isOpen, onClose, flyerFile, onSuccess }) => {
   };
 
   const handleSelectAllContacts = () => {
-    const validEmails = contacts
+    const validContacts = contacts
       .map((c) => (c?.value || "").trim())
-      .filter((email) => email && STRICT_EMAIL_REGEX.test(email));
+      .filter((val) =>
+        val && (isSms ? validateSmsPhone(val).valid : STRICT_EMAIL_REGEX.test(val))
+      );
 
-    const combined = Array.from(new Set([...selectedRecipients, ...validEmails]));
+    const combined = Array.from(new Set([...selectedRecipients, ...validContacts]));
     setSelectedRecipients(combined);
   };
 
@@ -102,12 +122,16 @@ const SendInvitationForm = ({ isOpen, onClose, flyerFile, onSuccess }) => {
     e.preventDefault();
 
     if (selectedRecipients.length === 0) {
-      ErrorToast("Please add at least one recipient email.");
+      ErrorToast(
+        isSms
+          ? "Please add at least one recipient phone number."
+          : "Please add at least one recipient email."
+      );
       return;
     }
 
     const payload = new FormData();
-    payload.append("channel", "email");
+    payload.append("channel", channel);
     payload.append("additionalInfo[0]", additionalInfo || "");
 
     // Array indices format: recipients[0], recipients[1], etc.
@@ -152,9 +176,16 @@ const SendInvitationForm = ({ isOpen, onClose, flyerFile, onSuccess }) => {
         {/* Header */}
         <div className="flex justify-between items-center px-8 pt-6 pb-4 border-b border-gray-200">
           <div>
-            <h2 className="text-[24px] font-bold text-[#181818]">Send Invitation</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-[24px] font-bold text-[#181818]">Send Invitation</h2>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-[#012C57] uppercase">
+                {isSms ? "SMS" : "Email"}
+              </span>
+            </div>
             <p className="text-[13px] text-gray-500">
-              Select past recipients or enter custom email addresses
+              {isSms
+                ? "Select past recipients or enter custom phone numbers"
+                : "Select past recipients or enter custom email addresses"}
             </p>
           </div>
           <button
@@ -171,18 +202,35 @@ const SendInvitationForm = ({ isOpen, onClose, flyerFile, onSuccess }) => {
         <div className="flex-1 overflow-y-auto px-8 py-5 space-y-5">
           {/* Custom Email Input */}
           <div className="space-y-2">
-            <label className="text-[14px] font-semibold text-[#181818]">
-              Recipient Emails
-              <span className="text-gray-400 font-normal ml-2 text-xs">
-                (Press Enter or click + to add)
-              </span>
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="text-[14px] font-semibold text-[#181818]">
+                {isSms ? "Recipient Phone Numbers" : "Recipient Emails"}
+                <span className="text-gray-400 font-normal ml-2 text-xs">
+                  (Press Enter or click + to add)
+                </span>
+              </label>
+              {isSms && (
+                <span className="text-xs text-gray-500">
+                  {emailInput.replace(/\D/g, "").length} / {SMS_PHONE_MAX_DIGITS} digits
+                </span>
+              )}
+            </div>
             <div className="flex gap-2">
               <input
-                type="email"
-                placeholder="Enter email address (e.g. guest@example.com)"
+                type={isSms ? "tel" : "email"}
+                inputMode={isSms ? "tel" : "email"}
+                maxLength={isSms ? SMS_PHONE_MAX_DIGITS + 1 : undefined}
+                placeholder={
+                  isSms
+                    ? "Enter phone number (E.164, e.g. +14155552671)"
+                    : "Enter email address (e.g. guest@example.com)"
+                }
                 value={emailInput}
-                onChange={(e) => setEmailInput(e.target.value)}
+                onChange={(e) =>
+                  setEmailInput(
+                    isSms ? sanitizeSmsPhoneInput(e.target.value) : e.target.value
+                  )
+                }
                 onKeyDown={handleKeyDown}
                 disabled={isSending}
                 className="flex-1 px-4 py-2.5 text-sm border border-gray-300 rounded-xl outline-none focus:border-[#012C57] focus:ring-1 focus:ring-[#012C57] transition placeholder-gray-400"
@@ -341,12 +389,24 @@ const SendInvitationForm = ({ isOpen, onClose, flyerFile, onSuccess }) => {
 
           {/* Additional Info / Note */}
           <div className="space-y-1">
-            <label className="text-[14px] font-semibold text-[#181818]">
-              Additional Note{" "}
-              <span className="text-gray-400 font-normal text-xs">(optional)</span>
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="text-[14px] font-semibold text-[#181818]">
+                Additional Note{" "}
+                <span className="text-gray-400 font-normal text-xs">(optional)</span>
+              </label>
+              <span
+                className={`text-xs font-medium ${
+                  additionalInfo.length >= MAX_NOTE_LENGTH
+                    ? "text-red-600"
+                    : "text-gray-500"
+                }`}
+              >
+                {additionalInfo.length} / {MAX_NOTE_LENGTH}
+              </span>
+            </div>
             <textarea
               rows={2}
+              maxLength={MAX_NOTE_LENGTH}
               placeholder="Add any message or notes for this invitation..."
               value={additionalInfo}
               onChange={(e) => setAdditionalInfo(e.target.value)}

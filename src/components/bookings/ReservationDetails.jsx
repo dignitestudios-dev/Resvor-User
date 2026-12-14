@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router";
 import ConfirmationModal from "../global/ConfirmationModal";
 import SendInvitationModal from "../flayer/SendInvitationModal";
+import SelectChannelModal from "../flayer/SelectChannelModal";
 import FlayerFeeModal from "../flayer/FlayerFeeModal";
 import AuthSuccessModal from "../auth/AuthSuccessModal";
 import { ErrorToast, SuccessToast } from "../global/Toaster";
@@ -337,7 +338,7 @@ const fetchImageAsFile = async (imageUrl) => {
       const ext = mime.split("/")[1] || "png";
       return new File([blob], `event-image.${ext}`, { type: mime });
     }
-  } catch (err) {
+  } catch {
     // S3 or cross-origin fetch may be blocked by CORS
   }
   return null;
@@ -361,6 +362,8 @@ export default function ReservationDetails() {
   const queryClient = useQueryClient();
 
   const [sendInvitation, setSendInvitation] = useState(false);
+  const [isChannelModalOpen, setIsChannelModalOpen] = useState(false);
+  const [selectedChannel, setSelectedChannel] = useState("email");
   const [pendingRecipients, setPendingRecipients] = useState([]);
   const [isFlayerFee, setIsFlayerFee] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -503,7 +506,7 @@ export default function ReservationDetails() {
     }
 
     const payload = new FormData();
-    payload.append("channel", "email");
+    payload.append("channel", selectedChannel);
     recipients.forEach((email, index) => {
       payload.append(`recipients[${index}]`, email);
     });
@@ -636,7 +639,7 @@ export default function ReservationDetails() {
                 <button
                   className="px-6 py-3 rounded-[12px] text-[12px] font-semibold bg-[#F4F4FF] hover:bg-[#E8E8FF] text-[#222246] transition cursor-pointer shadow-sm"
                   type="button"
-                  onClick={() => setSendInvitation(true)}
+                  onClick={() => setIsChannelModalOpen(true)}
                 >
                   Send Invite
                 </button>
@@ -898,12 +901,23 @@ export default function ReservationDetails() {
         </div>
       </div>
 
+      <SelectChannelModal
+        isOpen={isChannelModalOpen}
+        defaultChannel={selectedChannel}
+        onClose={() => setIsChannelModalOpen(false)}
+        onSelect={(ch) => {
+          setSelectedChannel(ch);
+          setIsChannelModalOpen(false);
+          setSendInvitation(true);
+        }}
+      />
+
       {sendInvitation && (
         <SendInvitationModal
+          channel={selectedChannel}
           onProceed={handleProceedInvitation}
           onClick={handleProceedInvitation}
           onClose={() => setSendInvitation(false)}
-
         />
       )}
 

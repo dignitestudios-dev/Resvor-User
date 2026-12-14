@@ -4,64 +4,83 @@ import Button from "../global/Button";
 import { useState } from "react";
 import { useCampaignContacts } from "../../hooks/queries/useQueries";
 import { ErrorToast } from "../../components/global/Toaster";
+import {
+  sanitizeSmsPhoneInput,
+  validateSmsPhone,
+  SMS_PHONE_MAX_DIGITS,
+} from "../../lib/helpers";
 
-const SendInvitationModal = ({ onClose, onProceed, onClick, handleSuccess }) => {
-  const [email, setEmail] = useState("");
+const EMAIL_REGEX =
+  /^(?!.*\.\.)(?!.*\.@)(?!.*@\.)[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+
+const SendInvitationModal = ({
+  channel = "email",
+  onClose,
+  onProceed,
+  onClick,
+  handleSuccess,
+}) => {
+  const isSms = channel === "sms";
+  const [recipientInput, setRecipientInput] = useState("");
   const [selectedGuests, setSelectedGuests] = useState([]);
 
-  // Fetch real contacts from GET /campaigns/contacts?channel=email&page=1&limit=10
+  // Fetch real contacts from GET /campaigns/contacts?channel=email|sms&page=1&limit=10
   const {
     data: contactsResponse,
     isLoading: isLoadingContacts,
-  } = useCampaignContacts({ channel: "email", page: 1, limit: 10 });
+  } = useCampaignContacts({ channel, page: 1, limit: 10 });
 
   // Normalise: API may return { data: [...] } or { contacts: [...] } — handle both
   const contacts = contactsResponse?.data || contactsResponse?.contacts || [];
 
   /* ── handlers ── */
-  const handleAddEmail = () => {
-    const trimmed = email.trim();
+  const handleAddRecipient = () => {
+    const trimmed = recipientInput.trim();
     if (!trimmed) return;
 
-    // Rule 1: No spaces allowed
-    if (/\s/.test(email)) {
-      ErrorToast("Email cannot contain spaces.");
-      return;
-    }
+    let normalizedValue = trimmed;
 
-    // Rule 2: Cannot start with a special character/dot
-    if (/^[._%+-]/.test(trimmed)) {
-      ErrorToast("Email cannot start with a special character.");
-      return;
-    }
-
-    // Rule 3: Strict industry-standard regex
-    // - (?!.*\.\.): No consecutive dots
-    // - (?!.*\.@): No dot right before @
-    // - (?!.*@\.): No dot right after @
-    const emailRegex = /^(?!.*\.\.)(?!.*\.@)(?!.*@\.)[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
-    if (!emailRegex.test(trimmed)) {
-      ErrorToast("Invalid email format. Please enter a valid email address.");
-      return;
-    }
-
-    if (!selectedGuests.includes(trimmed)) {
-      setSelectedGuests((prev) => [...prev, trimmed]);
-      setEmail("");
+    if (isSms) {
+      const { valid, normalized, error } = validateSmsPhone(trimmed);
+      if (!valid) {
+        ErrorToast(error);
+        return;
+      }
+      normalizedValue = normalized;
     } else {
-      ErrorToast("Email is already added.");
+      if (/\s/.test(recipientInput)) {
+        ErrorToast("Email cannot contain spaces.");
+        return;
+      }
+      if (/^[._%+-]/.test(trimmed)) {
+        ErrorToast("Email cannot start with a special character.");
+        return;
+      }
+      if (!EMAIL_REGEX.test(trimmed)) {
+        ErrorToast("Invalid email format. Please enter a valid email address.");
+        return;
+      }
+    }
+
+    if (!selectedGuests.includes(normalizedValue)) {
+      setSelectedGuests((prev) => [...prev, normalizedValue]);
+      setRecipientInput("");
+    } else {
+      ErrorToast(
+        isSms ? "Phone number is already added." : "Email is already added."
+      );
     }
   };
 
-  const handleRemoveEmail = (emailToRemove) => {
-    setSelectedGuests((prev) => prev.filter((e) => e !== emailToRemove));
+  const handleRemoveRecipient = (valueToRemove) => {
+    setSelectedGuests((prev) => prev.filter((item) => item !== valueToRemove));
   };
 
-  const handleGuestSelect = (guestEmail) => {
-    if (!selectedGuests.includes(guestEmail)) {
-      setSelectedGuests((prev) => [...prev, guestEmail]);
+  const handleGuestSelect = (guestValue) => {
+    if (!selectedGuests.includes(guestValue)) {
+      setSelectedGuests((prev) => [...prev, guestValue]);
     } else {
-      setSelectedGuests((prev) => prev.filter((e) => e !== guestEmail));
+      setSelectedGuests((prev) => prev.filter((item) => item !== guestValue));
     }
   };
 
@@ -89,7 +108,12 @@ const SendInvitationModal = ({ onClose, onProceed, onClick, handleSuccess }) => 
 
         {/* Header */}
         <div className="flex justify-between items-center px-8 pt-6 pb-4 border-b border-gray-200">
-          <h2 className="text-[28px] font-bold text-black">Send Invitation</h2>
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-[28px] font-bold text-black">Send Invitation</h2>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-[#0B0E52] uppercase">
+              {isSms ? "SMS" : "Email"}
+            </span>
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -102,48 +126,63 @@ const SendInvitationModal = ({ onClose, onProceed, onClick, handleSuccess }) => 
         {/* Content */}
         <div className="flex-1 overflow-y-auto px-8 py-6 space-y-6">
 
-          {/* Email Input */}
+          {/* Recipient Input */}
           <div className="flex flex-col gap-3">
-            <label className="text-sm font-medium text-black">Email</label>
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium text-black">
+                {isSms ? "Phone Number" : "Email"}
+              </label>
+              {isSms && (
+                <span className="text-xs text-gray-500">
+                  {recipientInput.replace(/\D/g, "").length} / {SMS_PHONE_MAX_DIGITS} digits
+                </span>
+              )}
+            </div>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                handleAddEmail();
+                handleAddRecipient();
               }}
               className="flex gap-2"
               autoComplete="off"
             >
               <input
-                type="email"
-                id="inviteGuestEmail"
-                name="inviteGuestEmail"
+                type={isSms ? "tel" : "email"}
+                inputMode={isSms ? "tel" : "email"}
+                maxLength={isSms ? SMS_PHONE_MAX_DIGITS + 1 : undefined}
+                id="inviteGuestRecipient"
+                name="inviteGuestRecipient"
                 autoComplete="off"
-                placeholder="Enter Email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                placeholder={isSms ? "Enter Phone Number (E.164, e.g. +14155552671)" : "Enter Email"}
+                value={recipientInput}
+                onChange={(e) =>
+                  setRecipientInput(
+                    isSms ? sanitizeSmsPhoneInput(e.target.value) : e.target.value
+                  )
+                }
                 className="flex-1 px-4 py-3 border border-gray-300 rounded-xl outline-none focus:border-blue-500 text-gray-700 placeholder-gray-400"
               />
               <button
                 type="submit"
-                disabled={!email.trim()}
+                disabled={!recipientInput.trim()}
                 className="px-4 py-2 rounded-xl bg-[#0B0E52] text-white text-sm font-semibold disabled:opacity-40 hover:opacity-90 transition cursor-pointer"
               >
                 Add
               </button>
             </form>
 
-            {/* Selected email tags */}
+            {/* Selected recipient tags */}
             {selectedGuests.length > 0 && (
               <div className="flex flex-wrap gap-2 mt-1">
-                {selectedGuests.map((selectedEmail, index) => (
+                {selectedGuests.map((selectedValue, index) => (
                   <div
                     key={index}
                     className="flex items-center gap-2 bg-gray-100 px-3 py-1.5 rounded-full"
                   >
-                    <span className="text-sm text-gray-700">{selectedEmail}</span>
+                    <span className="text-sm text-gray-700">{selectedValue}</span>
                     <button
                       type="button"
-                      onClick={() => handleRemoveEmail(selectedEmail)}
+                      onClick={() => handleRemoveRecipient(selectedValue)}
                       className="text-gray-400 hover:text-gray-600 transition text-lg leading-none"
                     >
                       ✕
@@ -195,7 +234,7 @@ const SendInvitationModal = ({ onClose, onProceed, onClick, handleSuccess }) => 
                   <span className="text-2xl">📭</span>
                   <p className="text-sm text-gray-400 text-center">
                     No past recipients found.<br />
-                    Add emails manually above.
+                    {isSms ? "Add phone numbers manually above." : "Add emails manually above."}
                   </p>
                 </div>
               )}

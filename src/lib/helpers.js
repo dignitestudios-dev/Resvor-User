@@ -46,3 +46,37 @@ export const phoneToE164 = (formattedPhone, countryCode = "+1") => {
   if (!digits) return "";
   return `${countryCode}${digits}`;
 };
+
+export const SMS_PHONE_MIN_DIGITS = 8;
+export const SMS_PHONE_MAX_DIGITS = 15;
+const E164_REGEX = /^\+[1-9]\d{7,14}$/;
+
+export const sanitizeSmsPhoneInput = (value = "") => {
+  const str = String(value).trim();
+  if (!str) return "";
+  const digits = str.replace(/\D/g, "").slice(0, SMS_PHONE_MAX_DIGITS);
+  if (!digits && str.startsWith("+")) return "+";
+  return digits ? `+${digits}` : "";
+};
+
+export const validateSmsPhone = (value = "") => {
+  const cleaned = String(value).replace(/[\s\-().]/g, "");
+  if (!cleaned) {
+    return { valid: false, normalized: "", error: "Phone number is required." };
+  }
+  if (!cleaned.startsWith("+")) {
+    return {
+      valid: false,
+      normalized: "",
+      error: "Phone number must be in E.164 format starting with + (e.g. +14155552671).",
+    };
+  }
+  if (!E164_REGEX.test(cleaned)) {
+    return {
+      valid: false,
+      normalized: "",
+      error: `Enter a valid E.164 phone number (+ followed by ${SMS_PHONE_MIN_DIGITS}–${SMS_PHONE_MAX_DIGITS} digits, e.g. +14155552671).`,
+    };
+  }
+  return { valid: true, normalized: cleaned, error: "" };
+};
